@@ -1,7 +1,8 @@
-import { useRouter } from 'expo-router';
-import React, { createContext, useCallback, useContext, useState } from 'react';
-import { Alert } from 'react-native';
+﻿import { useRouter } from 'expo-router';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import api from '../api/api';
+import { useToast } from '../../components/ToastProvider';
+import { useAuth } from './AuthContext';
 
 // ===== TYPES =====
 
@@ -68,9 +69,13 @@ const CartOrderContext = createContext<CartOrderContextType | undefined>(undefin
 
 // ===== PROVIDER =====
 export const CartOrderProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [activeUserId, setActiveUserId] = useState<string | null>(null);
+  const prevOrdersRef = useRef<Order[]>([]);
   const router = useRouter();
+  const { showToast } = useToast();
 
   // === VIDER LE PANIER ===
   const clearCart = useCallback(() => {
@@ -95,10 +100,11 @@ export const CartOrderProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const firstCookerId = prevItems[0].cookerId;
         
         if (meal.cooker._id !== firstCookerId) {
-          Alert.alert(
-            "Panier non vide", 
-            "Vous ne pouvez commander que des repas du même cuisinier à la fois."
-          );
+          showToast({
+            type: "warning",
+            title: "Panier non vide",
+            message: "Vous ne pouvez commander que des repas du même cuisinier à la fois."
+          });
           return prevItems; 
         }
       }
@@ -197,13 +203,56 @@ export const CartOrderProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
       
       console.log('✅ Commandes formatées:', JSON.stringify(formattedOrders, null, 2));
-      
+
+      if (prevOrdersRef.current.length > 0) {
+        const previousById = new Map(prevOrdersRef.current.map((o) => [o.id, o.status]));
+        formattedOrders.forEach((order) => {
+          const previousStatus = previousById.get(order.id);
+          if (previousStatus && previousStatus !== order.status) {
+            const statusLabel =
+              order.status === 'reçu' ? 'Reçue' :
+              order.status === 'acceptée' ? 'Acceptée' :
+              order.status === 'refusée' ? 'Refusée' :
+              order.status === 'préparée' ? 'Préparée' :
+              order.status === 'en_livraison' ? 'En livraison' :
+              order.status === 'livrée' ? 'Livrée' :
+              order.status === 'cancelled' ? 'Annulée' :
+              String(order.status || 'mise à jour');
+
+            const shortId = order.id ? `${order.id.slice(0, 4)}...${order.id.slice(-4)}` : 'CMD';
+            showToast({
+              type: 'info',
+              title: 'Commande mise à jour',
+              message: `Votre commande ${shortId} est ${statusLabel}.`
+            });
+          }
+        });
+      }
+
+      prevOrdersRef.current = formattedOrders;
       setOrders(formattedOrders);
     } catch (error: any) {
       console.error("❌ Erreur de chargement des commandes:", error);
       console.error("Détails:", error.response?.data);
+      setOrders([]);
     }
-  }, []);
+  }, [showToast]);
+
+  // ✅ Toujours repartir sur des données propres quand l'utilisateur change
+  useEffect(() => {
+    const userId = user?._id ?? null;
+    const userRole = user?.role ?? null;
+
+    if (userId !== activeUserId) {
+      setActiveUserId(userId);
+      setCartItems([]);
+      setOrders([]);
+
+      if (userId && userRole === "client") {
+        loadOrders();
+      }
+    }
+  }, [user, activeUserId, loadOrders]);
 
   // ===================================
   // ✅ CORRIGÉ : CRÉER UNE COMMANDE
@@ -211,13 +260,17 @@ export const CartOrderProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const createOrderFromCart = useCallback(
     async (deliveryAddress: string, deliveryOption: string) => {
       if (cartItems.length === 0) {
-        Alert.alert('Erreur', 'Le panier est vide');
+        showToast({ type: "error", title: "Erreur", message: "Le panier est vide" });
         return;
       }
 
       // Validation de l'adresse pour livraison
       if (deliveryOption === 'livraison' && !deliveryAddress) {
-        Alert.alert('Erreur', 'Veuillez fournir une adresse pour la livraison.');
+        showToast({
+          type: "error",
+          title: "Erreur",
+          message: "Veuillez fournir une adresse pour la livraison."
+        });
         return;
       }
 
@@ -286,18 +339,20 @@ export const CartOrderProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const orderId = newOrder._id;
         const shortId = `${orderId.slice(0, 4)}...${orderId.slice(-5)}`;
 
-        Alert.alert(
-          "Commande réussie ✅", 
-          `Votre commande (${shortId}) a été enregistrée !`
-        );
+        showToast({
+          type: "success",
+          title: "Commande réussie",
+          message: `Votre commande (${shortId}) a été enregistrée !`
+        });
   
       } catch (error: any) {
         console.error("❌ Échec de la création de la commande:", error);
         console.error("Détails:", error.response?.data);
-        Alert.alert(
-          "Erreur", 
-          error.response?.data?.message || "Une erreur est survenue lors de l'enregistrement de la commande."
-        );
+        showToast({
+          type: "error",
+          title: "Erreur",
+          message: error.response?.data?.message || "Une erreur est survenue lors de l'enregistrement de la commande."
+        });
       }
     },
     [cartItems, cartTotal, clearCart]
@@ -312,19 +367,24 @@ export const CartOrderProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       setOrders((prevOrders) =>
         prevOrders.map((order) =>
-          order.id === orderId ? { ...order, status: 'cancelled' } : order
+          order.id === orderId ? { ...order, status: 'refusée' } : order
         )
       );
       
-      Alert.alert("Annulation", "La commande a été annulée avec succès.");
+      showToast({
+        type: "success",
+        title: "Annulation",
+        message: "La commande a été annulée avec succès."
+      });
     } catch (error: any) {
       console.error("❌ Échec de l'annulation:", error);
-      Alert.alert(
-        "Erreur", 
-        error.response?.data?.message || "Impossible d'annuler la commande."
-      );
+      showToast({
+        type: "error",
+        title: "Erreur",
+        message: error.response?.data?.message || "Impossible d'annuler la commande."
+      });
     }
-  }, []);
+  }, [showToast]);
 
   return (
     <CartOrderContext.Provider

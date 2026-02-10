@@ -1,7 +1,6 @@
-import { Feather, Ionicons } from "@expo/vector-icons";
+﻿import { Feather, Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
-  Alert,
   FlatList,
   Image,
   Modal,
@@ -13,6 +12,8 @@ import {
   View,
 } from "react-native";
 import { useCartOrder } from "../../src/context/CartOrderContext";
+import { useConfirm } from "../../components/ConfirmProvider";
+import { useToast } from "../../components/ToastProvider";
 
 const COLORS = {
   primary: "#FF7043",
@@ -29,36 +30,38 @@ const COLORS = {
 
 export default function CartScreen() {
   const { cartItems, removeFromCart, updateQuantity, clearCart, cartTotal, createOrderFromCart } = useCartOrder();
+  const { confirm } = useConfirm();
+  const { showToast } = useToast();
   
   const [modalVisible, setModalVisible] = useState(false);
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryOption, setDeliveryOption] = useState<"livraison" | "retrait">("livraison");
 
-  const handleRemoveItem = (itemId: string) => {
-    Alert.alert(
-      "Supprimer l'article",
-      "Voulez-vous retirer cet article du panier ?",
-      [
-        { text: "Annuler", style: "cancel" },
-        { text: "Supprimer", onPress: () => removeFromCart(itemId), style: "destructive" },
-      ]
-    );
+  const handleRemoveItem = async (itemId: string) => {
+    const ok = await confirm({
+      title: "Supprimer l'article",
+      message: "Voulez-vous retirer cet article du panier ?",
+      confirmText: "Supprimer",
+      cancelText: "Annuler",
+      danger: true
+    });
+    if (ok) removeFromCart(itemId);
   };
 
-  const handleClearCart = () => {
-    Alert.alert(
-      "Vider le panier",
-      "Voulez-vous supprimer tous les articles ?",
-      [
-        { text: "Annuler", style: "cancel" },
-        { text: "Vider", onPress: () => clearCart(), style: "destructive" },
-      ]
-    );
+  const handleClearCart = async () => {
+    const ok = await confirm({
+      title: "Vider le panier",
+      message: "Voulez-vous supprimer tous les articles ?",
+      confirmText: "Vider",
+      cancelText: "Annuler",
+      danger: true
+    });
+    if (ok) clearCart();
   };
 
   const handleCreateOrder = () => {
     if (cartItems.length === 0) {
-      Alert.alert("Panier vide", "Ajoutez des plats avant de commander.");
+      showToast({ type: "warning", title: "Panier vide", message: "Ajoutez des plats avant de commander." });
       return;
     }
     setModalVisible(true);
@@ -66,7 +69,11 @@ export default function CartScreen() {
 
   const handleConfirmOrder = async () => {
     if (deliveryOption === "livraison" && deliveryAddress.trim().length < 5) {
-      Alert.alert("Adresse invalide", "Veuillez entrer une adresse de livraison valide.");
+      showToast({
+        type: "warning",
+        title: "Adresse invalide",
+        message: "Veuillez entrer une adresse de livraison valide."
+      });
       return;
     }
 try {
@@ -74,18 +81,13 @@ try {
     setModalVisible(false);
     setDeliveryAddress("");
     
-    // Alert.alert(
-    //   "Commande créée ! 🎉",
-    //   "Votre commande a été envoyée avec succès. Consultez l'onglet Commandes pour suivre son statut.",
-    //   [{ text: "OK" }]
-    // );
-
  } catch (error) {
   console.error("Erreur lors de la création de la commande :", error);
-      Alert.alert(
-        "Erreur",
-        "Une erreur est survenue lors de la création de la commande. Veuillez réessayer plus tard."
-      );
+      showToast({
+        type: "error",
+        title: "Erreur",
+        message: "Une erreur est survenue lors de la création de la commande. Veuillez réessayer plus tard."
+      });
     }
   };
 

@@ -1,9 +1,9 @@
-import { Feather, Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
+    Image,
     Platform,
     RefreshControl,
     ScrollView,
@@ -12,237 +12,389 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-
-// Import du hook personnalisé (depuis votre fichier de contexte)
-import { Order, OrderStatus, useCartOrder } from "../../src/context/CartOrderContext";
-// NOTE: Assurez-vous que le chemin d'importation vers votre contexte est correct.
+import { useConfirm } from "../../components/ConfirmProvider";
+import { useToast } from "../../components/ToastProvider";
+import api from "../../src/api/api";
 
 // === COULEURS MODERNES ===
 const COLORS = {
-    primary: "#FF7043", // Couleur pour le Total / Important
-    secondary: "#1E88E5", // Couleur pour les actions / titres
+    primary: "#FF7043",
+    secondary: "#1E88E5",
     background: "#F7F8F9",
     card: "#FFFFFF",
     text: "#212121",
     subtitle: "#757575",
     placeholderText: "#A0A0A0",
+    border: "#E0E0E0",
     danger: "#EF5350",
     success: "#4CAF50",
-    warning: "#FFC107", // Ajouté pour les statuts en attente
-    info: "#03A9F4", // Ajouté pour les statuts 'en_livraison'
-    border: "#E0E0E0",
 };
 
-// ===============================================
-// 🛠️ FONCTION UTILITAIRE : Déterminer la couleur du statut
-// ===============================================
-
-const getStatusColor = (status: OrderStatus) => {
-    switch (status) {
-        case 'acceptée':
-        case 'livrée':
-            return COLORS.success;
-        case 'refusée':
-        case 'cancelled':
-            return COLORS.danger;
-        case 'préparée':
-            return COLORS.warning;
-        case 'en_livraison':
-            return COLORS.info;
-        case 'reçu':
-        default:
-            return COLORS.secondary;
-    }
-};
-
-const getStatusLabel = (status: OrderStatus) => {
-    switch (status) {
-        case 'reçu': return 'Nouvelle';
-        case 'acceptée': return 'Acceptée';
-        case 'refusée': return 'Refusée';
-        case 'préparée': return 'Prête';
-        case 'en_livraison': return 'En Livraison';
-        case 'livrée': return 'Livrée';
-        case 'cancelled': return 'Annulée';
-        default: return 'Inconnu';
-    }
-};
-
-// ===============================================
-// 🛠️ COMPOSANT : Ligne de Commande
-// ===============================================
-interface OrderRowProps {
-    order: Order;
-    onViewDetails: (order: Order) => void;
+interface Meal {
+    _id: string;
+    name: string;
+    description?: string;
+    price: number;
+    imageUrl?: string;
+    isAvailable?: boolean;
+    category?: string;
+    preparationTime?: number;
+    ratingAverage?: number;
+    ratingCount?: number;
 }
 
-const OrderRow: React.FC<OrderRowProps> = ({ order, onViewDetails }) => {
-    const statusColor = getStatusColor(order.status);
-    const statusLabel = getStatusLabel(order.status);
-    
-    // Formater la date
-    const date = order.createdAt ? new Date(order.createdAt) : new Date(order.date);
-    const timeString = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    const dateString = date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-
-    // Raccourcir l'ID de la commande
-    const shortId = `${order.id.slice(0, 4)}...${order.id.slice(-4)}`;
-
-    return (
-        <TouchableOpacity style={staticStyles.orderRow} onPress={() => onViewDetails(order)}>
-            
-            <View style={staticStyles.orderIdContainer}>
-                <Text style={staticStyles.orderIdText} numberOfLines={1}>
-                    # {shortId}
-                </Text>
-                <Text style={staticStyles.orderDateText}>{dateString} à {timeString}</Text>
-            </View>
-
-            <View style={staticStyles.orderStatusContainer}>
-                <View style={[staticStyles.statusBadge, { backgroundColor: statusColor + '15', borderColor: statusColor }]}>
-                    <Text style={[staticStyles.statusText, { color: statusColor }]}>
-                        {statusLabel}
-                    </Text>
-                </View>
-            </View>
-
-            <View style={staticStyles.orderTotalContainer}>
-                <Text style={staticStyles.orderTotal}>${order.total.toFixed(2)}</Text>
-                <Text style={staticStyles.orderItemsCount}>{order.itemsCount} {order.itemsCount > 1 ? 'articles' : 'article'}</Text>
-            </View>
-            
-            <Ionicons name="chevron-forward-outline" size={20} color={COLORS.subtitle} />
-        </TouchableOpacity>
-    );
+const formatCategory = (category?: string): string => {
+    switch (category) {
+        case "plat_principal":
+            return "Plat principal";
+        case "accompagnement":
+            return "Accompagnement";
+        case "dessert":
+            return "Dessert";
+        case "boisson":
+            return "Boisson";
+        case "autre":
+            return "Autre";
+        default:
+            return "Non classé";
+    }
 };
 
-// ===============================================
-// 📋 COMPOSANT PRINCIPAL : ManageOrdersScreen (Ancien ManageDishesScreen)
-// ===============================================
-export default function ManageOrdersScreen() {
-    const { orders, loadOrders } = useCartOrder(); // Utilisation du hook
-    const [isLoading, setIsLoading] = useState(true);
+export default function ManageDishesScreen() {
     const router = useRouter();
+    const { confirm } = useConfirm();
+    const { showToast } = useToast();
 
-    // 1. Chargement des données au montage
-    useEffect(() => {
-        const fetchOrders = async () => {
-            setIsLoading(true);
-            await loadOrders(); // Appel de la fonction du contexte
-            setIsLoading(false);
-        };
+    const [meals, setMeals] = useState<Meal[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
 
-        fetchOrders();
-    }, [loadOrders]); // S'exécute une seule fois au montage
+    const fetchMeals = useCallback(async () => {
+        try {
+            if (!refreshing) setLoading(true);
+            const response = await api.get("/meals/my-meals?limit=200");
+            const data =
+                response.data.data?.meals ||
+                response.data.meals ||
+                response.data.data ||
+                [];
+            setMeals(data);
+        } catch (error: any) {
+            console.error("❌ Erreur chargement plats:", error);
+            showToast({
+                type: "error",
+                title: "Erreur",
+                message: error.response?.data?.message || "Impossible de charger vos plats"
+            });
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, [refreshing, showToast]);
 
-    // Compteurs de statut pour le titre (Exemple pour les commandes en cours)
-    const newOrdersCount = orders.filter(o => o.status === 'reçu').length;
-    
-    const handleViewDetails = (order: Order) => {
-        Alert.alert("Détails de la commande", `Naviguer vers l'écran de détail pour la commande : #${order.id.slice(0, 8)}...`);
-        // Exemple : router.push({ pathname: '/cooker/OrderDetailsScreen', params: { orderId: order.id } });
+    useFocusEffect(
+        useCallback(() => {
+            fetchMeals();
+        }, [fetchMeals])
+    );
+
+    const handleEdit = (meal: Meal) => {
+        router.push({ pathname: "/cooker/AddDishScreen", params: { mealId: meal._id } });
     };
 
-    const handleRefresh = async () => {
-        setIsLoading(true);
-        await loadOrders();
-        setIsLoading(false);
+    const handleDelete = async (meal: Meal) => {
+        const ok = await confirm({
+            title: "Supprimer le plat",
+            message: `Supprimer "${meal.name}" ?`,
+            confirmText: "Supprimer",
+            cancelText: "Annuler",
+            danger: true
+        });
+        if (!ok) return;
+
+        try {
+            await api.delete(`/meals/${meal._id}`);
+            showToast({
+                type: "success",
+                title: "Supprimé",
+                message: "Le plat a été supprimé."
+            });
+            fetchMeals();
+        } catch (error: any) {
+            console.error("❌ Erreur suppression plat:", error);
+            showToast({
+                type: "error",
+                title: "Erreur",
+                message: error.response?.data?.message || "Impossible de supprimer le plat"
+            });
+        }
+    };
+
+    const handleRefresh = () => {
+        setRefreshing(true);
+        fetchMeals();
     };
 
     return (
-        <ScrollView 
-            style={staticStyles.container} 
+        <ScrollView
+            style={staticStyles.container}
             contentContainerStyle={staticStyles.scrollContent}
             refreshControl={
-                <RefreshControl refreshing={isLoading} onRefresh={handleRefresh} /> // Ajout d'un contrôle de rafraîchissement
+                <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
             }
         >
             <View style={staticStyles.header}>
-                <Text style={staticStyles.screenTitle}>
-                    Vos Commandes ({newOrdersCount}/{orders.length})
-                </Text>
-                
-                <TouchableOpacity style={staticStyles.addButton} onPress={handleRefresh}>
-                    <Ionicons name="refresh-outline" size={20} color={COLORS.card} />
-                    <Text style={staticStyles.addButtonText}>Actualiser</Text>
+                <Text style={staticStyles.screenTitle}>Gérer mes Plats</Text>
+                <TouchableOpacity
+                    style={staticStyles.addButton}
+                    onPress={() => router.push('/cooker/AddDishScreen')}
+                >
+                    <Ionicons name="add" size={18} color={COLORS.card} />
+                    <Text style={staticStyles.addButtonText}>Ajouter</Text>
                 </TouchableOpacity>
             </View>
-            
-            <View style={staticStyles.sectionContainer}>
-                <Text style={staticStyles.sectionTitle}>Toutes les Commandes</Text>
-                
-                <View style={staticStyles.card}>
-                    {isLoading ? (
-                        <View style={staticStyles.loadingContainer}>
-                            <ActivityIndicator size="large" color={COLORS.primary} />
-                            <Text style={staticStyles.loadingText}>Chargement des commandes...</Text>
+
+            {loading ? (
+                <View style={staticStyles.loadingBox}>
+                    <ActivityIndicator size="large" color={COLORS.primary} />
+                    <Text style={staticStyles.loadingText}>Chargement de vos plats...</Text>
+                </View>
+            ) : meals.length === 0 ? (
+                <View style={staticStyles.emptyState}>
+                    <Ionicons name="restaurant-outline" size={42} color={COLORS.subtitle} />
+                    <Text style={staticStyles.emptyTitle}>Aucun plat trouvé</Text>
+                    <Text style={staticStyles.emptySubtitle}>Ajoutez votre premier plat pour démarrer.</Text>
+                </View>
+            ) : (
+                meals.map((meal) => (
+                    <View key={meal._id} style={staticStyles.card}>
+                        <View style={staticStyles.cardHeader}>
+                            {meal.imageUrl ? (
+                                <Image source={{ uri: meal.imageUrl }} style={staticStyles.cardImage} />
+                            ) : (
+                                <View style={staticStyles.imagePlaceholder}>
+                                    <Ionicons name="image-outline" size={24} color={COLORS.placeholderText} />
+                                </View>
+                            )}
+                            <View style={staticStyles.cardInfo}>
+                                <Text style={staticStyles.cardTitle}>{meal.name}</Text>
+                                <Text style={staticStyles.cardSubtitle}>{formatCategory(meal.category)}</Text>
+                                <Text style={staticStyles.cardPrice}>{meal.price.toLocaleString()} FCFA</Text>
+                                <View style={staticStyles.metaRow}>
+                                    <View style={[staticStyles.statusPill, { backgroundColor: meal.isAvailable ? COLORS.success + '20' : COLORS.danger + '20' }]}
+                                    >
+                                        <Text style={[staticStyles.statusText, { color: meal.isAvailable ? COLORS.success : COLORS.danger }]}>
+                                            {meal.isAvailable ? "Disponible" : "Indisponible"}
+                                        </Text>
+                                    </View>
+                                    <View style={staticStyles.metaItem}>
+                                        <Ionicons name="time-outline" size={14} color={COLORS.subtitle} />
+                                        <Text style={staticStyles.metaText}>{meal.preparationTime || 0} min</Text>
+                                    </View>
+                                </View>
+                                <Text numberOfLines={2} style={staticStyles.cardDescription}>
+                                    {meal.description || "Aucune description"}
+                                </Text>
+                            </View>
                         </View>
-                    ) : orders.length > 0 ? (
-                        // Affiche les commandes triées par date la plus récente en premier
-                        orders.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map((order, index) => (
-                            <React.Fragment key={order.id}>
-                                <OrderRow 
-                                    order={order} 
-                                    onViewDetails={handleViewDetails}
-                                />
-                                {index < orders.length - 1 && <View style={staticStyles.divider} />}
-                            </React.Fragment>
-                        ))
-                    ) : (
-                        <Text style={staticStyles.noDataText}>Aucune commande trouvée pour le moment.</Text>
-                    )}
-                </View>
-            </View>
 
-            <View style={[staticStyles.sectionContainer, { marginTop: 10 }]}>
-                <View style={staticStyles.infoBox}>
-                    <Feather name="info" size={16} color={COLORS.secondary} style={{ marginRight: 8 }} />
-                    <Text style={staticStyles.infoText}>
-                        {"Cliquez sur une commande pour voir les détails et gérer son statut."}
-                    </Text>
-                </View>
-            </View>
-
+                        <View style={staticStyles.cardActions}>
+                            <TouchableOpacity style={staticStyles.editButton} onPress={() => handleEdit(meal)}>
+                                <Ionicons name="pencil-outline" size={16} color={COLORS.secondary} />
+                                <Text style={staticStyles.editButtonText}>Modifier</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={staticStyles.deleteButton} onPress={() => handleDelete(meal)}>
+                                <Ionicons name="trash-outline" size={16} color={COLORS.card} />
+                                <Text style={staticStyles.deleteButtonText}>Supprimer</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                ))
+            )}
         </ScrollView>
     );
 }
 
-
-// ===============================================
-// STYLES (Adaptés aux commandes)
-// ===============================================
 const staticStyles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.background },
-    scrollContent: { paddingBottom: 40, paddingTop: Platform.OS === "android" ? 20 : 0 },
-    header: { paddingHorizontal: 20, paddingBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    screenTitle: { fontSize: 24, fontWeight: '800', color: COLORS.text, flex: 1 },
-    addButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.secondary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, marginLeft: 10 },
-    addButtonText: { color: COLORS.card, fontSize: 14, fontWeight: '600', marginLeft: 4 },
-    sectionContainer: { marginHorizontal: 20, marginTop: 20 },
-    sectionTitle: { fontSize: 16, fontWeight: '700', color: COLORS.subtitle, marginBottom: 10 },
-    card: { backgroundColor: COLORS.card, borderRadius: 12, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2, borderWidth: 1, borderColor: COLORS.border, overflow: 'hidden' },
-    divider: { height: 1, backgroundColor: COLORS.border },
-    
-    // Styles pour OrderRow (adapté de dishRow)
-    orderRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 15, paddingHorizontal: 15, justifyContent: 'space-between' },
-    
-    orderIdContainer: { flex: 2.5, marginRight: 10 },
-    orderIdText: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-    orderDateText: { fontSize: 12, color: COLORS.subtitle, marginTop: 2 },
-    
-    orderStatusContainer: { flex: 2.5, alignItems: 'center' },
-    statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, borderWidth: 1 },
-    statusText: { fontSize: 12, fontWeight: '600' },
-
-    orderTotalContainer: { flex: 1.5, alignItems: 'flex-end', marginRight: 10 },
-    orderTotal: { fontSize: 16, fontWeight: '800', color: COLORS.primary },
-    orderItemsCount: { fontSize: 12, color: COLORS.subtitle, marginTop: 2 },
-    
-    noDataText: { padding: 30, textAlign: 'center', color: COLORS.placeholderText, fontStyle: 'italic', fontSize: 16 },
-    infoBox: { flexDirection: 'row', alignItems: 'center', padding: 10, backgroundColor: COLORS.secondary + '10', borderRadius: 8 },
-    infoText: { fontSize: 13, color: COLORS.secondary, fontWeight: '500' },
-    
-    // Nouveaux styles pour le chargement
-    loadingContainer: { padding: 40, alignItems: 'center' },
-    loadingText: { marginTop: 10, color: COLORS.subtitle, fontSize: 14 },
+    container: {
+        flex: 1,
+        backgroundColor: COLORS.background,
+        paddingTop: Platform.OS === "android" ? 30 : 0,
+    },
+    scrollContent: {
+        paddingBottom: 40,
+        paddingHorizontal: 20,
+    },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: 20,
+        marginTop: 10,
+    },
+    screenTitle: {
+        fontSize: 22,
+        fontWeight: '800',
+        color: COLORS.text,
+    },
+    addButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: COLORS.primary,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 16,
+        gap: 6,
+    },
+    addButtonText: {
+        color: COLORS.card,
+        fontWeight: '700',
+        fontSize: 13,
+    },
+    loadingBox: {
+        alignItems: 'center',
+        paddingVertical: 40,
+    },
+    loadingText: {
+        marginTop: 10,
+        color: COLORS.subtitle,
+        fontSize: 14,
+    },
+    emptyState: {
+        alignItems: 'center',
+        paddingVertical: 40,
+    },
+    emptyTitle: {
+        marginTop: 10,
+        fontSize: 16,
+        fontWeight: '700',
+        color: COLORS.text,
+    },
+    emptySubtitle: {
+        marginTop: 6,
+        fontSize: 13,
+        color: COLORS.subtitle,
+        textAlign: 'center',
+    },
+    card: {
+        backgroundColor: COLORS.card,
+        borderRadius: 16,
+        padding: 14,
+        marginBottom: 16,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 4,
+        elevation: 2,
+    },
+    cardHeader: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+    },
+    cardImage: {
+        width: 90,
+        height: 90,
+        borderRadius: 12,
+        marginRight: 12,
+        backgroundColor: COLORS.background,
+    },
+    imagePlaceholder: {
+        width: 90,
+        height: 90,
+        borderRadius: 12,
+        marginRight: 12,
+        backgroundColor: COLORS.background,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 1,
+        borderColor: COLORS.border,
+    },
+    cardInfo: {
+        flex: 1,
+    },
+    cardTitle: {
+        fontSize: 16,
+        fontWeight: '700',
+        color: COLORS.text,
+    },
+    cardSubtitle: {
+        fontSize: 12,
+        color: COLORS.subtitle,
+        marginTop: 2,
+    },
+    cardPrice: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: COLORS.primary,
+        marginTop: 6,
+    },
+    metaRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        marginTop: 8,
+    },
+    statusPill: {
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 12,
+    },
+    statusText: {
+        fontSize: 11,
+        fontWeight: '700',
+    },
+    metaItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    metaText: {
+        fontSize: 12,
+        color: COLORS.subtitle,
+        fontWeight: '600',
+    },
+    cardDescription: {
+        marginTop: 8,
+        fontSize: 12,
+        color: COLORS.subtitle,
+    },
+    cardActions: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginTop: 14,
+        gap: 10,
+    },
+    editButton: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 10,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: COLORS.secondary,
+        gap: 6,
+    },
+    editButtonText: {
+        color: COLORS.secondary,
+        fontWeight: '700',
+        fontSize: 13,
+    },
+    deleteButton: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 10,
+        borderRadius: 12,
+        backgroundColor: COLORS.danger,
+        gap: 6,
+    },
+    deleteButtonText: {
+        color: COLORS.card,
+        fontWeight: '700',
+        fontSize: 13,
+    },
 });

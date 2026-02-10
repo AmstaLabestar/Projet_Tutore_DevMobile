@@ -47,7 +47,7 @@ const mongoIdValidation = [
 router.use(protect);
 
 // Créer une commande (Client uniquement)
-router.post('/', restrictTo('client'), createOrderValidation, orderController.createOrder);
+router.post('/', restrictTo('client', 'cuisinier'), createOrderValidation, orderController.createOrder);
 
 // Récupérer toutes les commandes (Admin uniquement)
 router.get('/', restrictTo('admin'), orderController.getAllOrders);

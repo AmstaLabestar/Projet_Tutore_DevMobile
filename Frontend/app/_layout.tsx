@@ -3,6 +3,8 @@ import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { router, Stack, useRootNavigationState, useSegments } from 'expo-router';
 import React, { useEffect } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
+import { ConfirmProvider } from '@/components/ConfirmProvider';
+import { ToastProvider } from '@/components/ToastProvider';
 // app/_layout.tsx
 import { CartOrderProvider } from '@/src/context/CartOrderContext'; // <-- AJOUTE CETTE LIGNE
 // ... le reste du code
@@ -77,11 +79,14 @@ function NavigationRouter() {
  */
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <CartOrderProvider>
-        <NavigationRouter />
-      </CartOrderProvider>
-      
-    </AuthProvider>
+    <ToastProvider>
+      <ConfirmProvider>
+        <AuthProvider>
+          <CartOrderProvider>
+            <NavigationRouter />
+          </CartOrderProvider>
+        </AuthProvider>
+      </ConfirmProvider>
+    </ToastProvider>
   );
 }

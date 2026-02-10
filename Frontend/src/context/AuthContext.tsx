@@ -99,7 +99,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
   const signup = async (data: SignupData) => {
     try {
-      const response = await api.post('/auth/signup', data);
+      const response = await axios.post(`${BASE_URL}/auth/signup`, data);
 
       const { user, accessToken, refreshToken } = response.data.data;
 
@@ -120,7 +120,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
   const login = async (identifier: string, motDePasse: string) => {
     try {
-      const response = await api.post('/auth/login', { identifier, motDePasse });
+      const response = await axios.post(`${BASE_URL}/auth/login`, { identifier, motDePasse });
 
       const { user, accessToken, refreshToken } = response.data.data;
 

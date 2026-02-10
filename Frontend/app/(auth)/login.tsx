@@ -1,22 +1,26 @@
-
-import { Feather } from '@expo/vector-icons'; // Assurez-vous d'avoir @expo/vector-icons installé
+import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useToast } from '../../components/ToastProvider';
 import { useAuth } from '../../src/context/AuthContext';
 
 export default function LoginScreen() {
   const { login } = useAuth();
+  const { showToast } = useToast();
   const [identifier, setIdentifier] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false); // Pour afficher/masquer le mot de passe
+  const [showPassword, setShowPassword] = useState(false);
 
-  // ... (handleLogin reste inchangé)
   const handleLogin = async () => {
-    if (loading) return; 
+    if (loading) return;
     if (!identifier || !motDePasse) {
-      Alert.alert("Erreur", "Veuillez saisir votre identifiant et votre mot de passe.");
+      showToast({
+        type: "warning",
+        title: "Erreur",
+        message: "Veuillez saisir votre identifiant et votre mot de passe."
+      });
       return;
     }
 
@@ -26,7 +30,7 @@ export default function LoginScreen() {
       router.replace('/(tabs)');
     } catch (e: any) {
       const errorMessage = e.message || e.status === 'error' ? e.message : 'Identifiants incorrects.';
-      Alert.alert("Erreur de connexion", errorMessage);
+      showToast({ type: "error", title: "Erreur de connexion", message: errorMessage });
     } finally {
       setLoading(false);
     }
@@ -37,7 +41,6 @@ export default function LoginScreen() {
       <Text style={styles.title}>Bienvenue sur myMeal !</Text>
       <Text style={styles.subtitle}>Connectez-vous et pour profiter de nos services </Text>
 
-      {/* Input Identifiant */}
       <View style={styles.inputContainer}>
         <Feather name="user" size={20} color="#777" style={styles.icon} />
         <TextInput
@@ -45,13 +48,12 @@ export default function LoginScreen() {
           placeholder="Email ou Téléphone"
           value={identifier}
           onChangeText={setIdentifier}
-          keyboardType="email-address" // Fonctionne aussi pour le téléphone si l'utilisateur change d'avis
+          keyboardType="email-address"
           autoCapitalize="none"
           placeholderTextColor="#999"
         />
       </View>
 
-      {/* Input Mot de passe */}
       <View style={styles.inputContainer}>
         <Feather name="lock" size={20} color="#777" style={styles.icon} />
         <TextInput
@@ -62,23 +64,27 @@ export default function LoginScreen() {
           onChangeText={setMotDePasse}
           placeholderTextColor="#999"
         />
-        <TouchableOpacity 
-          style={styles.eyeIcon} 
+        <TouchableOpacity
+          style={styles.eyeIcon}
           onPress={() => setShowPassword(!showPassword)}
         >
           <Feather name={showPassword ? "eye-off" : "eye"} size={20} color="#777" />
         </TouchableOpacity>
       </View>
 
-      {/* Lien Mot de passe oublié */}
-      <TouchableOpacity 
-        style={styles.forgotPassword} 
-        onPress={() => Alert.alert('Fonctionnalité', 'Redirection vers la page Mot de passe oublié...')} // À implémenter
+      <TouchableOpacity
+        style={styles.forgotPassword}
+        onPress={() =>
+          showToast({
+            type: "info",
+            title: "Fonctionnalité",
+            message: "Redirection vers la page Mot de passe oublié..."
+          })
+        }
       >
         <Text style={styles.forgotPasswordText}>Mot de passe oublié ?</Text>
       </TouchableOpacity>
 
-      {/* Bouton de connexion */}
       <TouchableOpacity
         style={styles.button}
         onPress={handleLogin}
@@ -91,7 +97,6 @@ export default function LoginScreen() {
         )}
       </TouchableOpacity>
 
-      {/* Lien vers Inscription */}
       <View style={styles.footer}>
         <Text style={styles.footerText}>Pas encore de compte ?</Text>
         <TouchableOpacity onPress={() => router.replace('/(auth)/register')}>
@@ -103,19 +108,18 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', padding: 30, backgroundColor: '#F5F7FA' }, // Fond plus doux
+  container: { flex: 1, justifyContent: 'center', padding: 30, backgroundColor: '#F5F7FA' },
   title: { fontSize: 32, fontWeight: '800', marginBottom: 5, textAlign: 'center', color: '#1A1A1A' },
   subtitle: { fontSize: 16, fontWeight: '500', marginBottom: 40, textAlign: 'center', color: '#777' },
-  
-  // Style pour l'input avec icône
+
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    borderRadius: 12, // Coins plus arrondis
+    borderRadius: 12,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: '#E5E7EB', // Bordure subtile
+    borderColor: '#E5E7EB',
   },
   icon: {
     paddingLeft: 15,
@@ -131,23 +135,21 @@ const styles = StyleSheet.create({
     padding: 15,
   },
 
-  // Bouton
   button: {
     backgroundColor: '#007AFF',
     padding: 18,
-    borderRadius: 12, // Coins arrondis du bouton
+    borderRadius: 12,
     marginTop: 20,
     minHeight: 55,
     justifyContent: 'center',
-    shadowColor: '#007AFF', // Ombre pour l'effet "pop"
+    shadowColor: '#007AFF',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 5,
     elevation: 8,
   },
   btnText: { color: '#fff', textAlign: 'center', fontWeight: 'bold', fontSize: 18 },
-  
-  // Liens
+
   forgotPassword: {
     alignSelf: 'flex-end',
     marginBottom: 30,
@@ -168,9 +170,9 @@ const styles = StyleSheet.create({
     color: '#555',
     marginRight: 5,
   },
-  linkText: { 
-    color: '#007AFF', 
-    fontWeight: '700', 
-    fontSize: 16 
+  linkText: {
+    color: '#007AFF',
+    fontWeight: '700',
+    fontSize: 16
   },
 });

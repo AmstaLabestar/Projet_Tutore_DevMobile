@@ -56,6 +56,9 @@ router.get('/', mealController.getAllMeals);
 // Recherche avancée
 router.get('/search', mealController.searchMeals);
 
+// Récupérer mes repas (Cuisinier)
+router.get('/my-meals', protect, restrictTo('cuisinier', 'admin'), mealController.getMyMeals);
+
 // Récupérer un repas par ID
 router.get('/:id', mongoIdValidation, mealController.getMealById);
 

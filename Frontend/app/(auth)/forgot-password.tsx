@@ -2,17 +2,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { Link } from "expo-router";
 import React, { useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
+import { useToast } from "../../components/ToastProvider";
 import api from "../../src/api/api";
 
 const COLORS = {
@@ -26,6 +26,7 @@ const COLORS = {
 };
 
 export default function ForgotPassword() {
+  const { showToast } = useToast();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -35,26 +36,28 @@ export default function ForgotPassword() {
     setError("");
 
     if (!email) {
-      setError("Veuillez entrer votre email.");
+      const msg = "Veuillez entrer votre email.";
+      setError(msg);
+      showToast({ type: "warning", title: "Email requis", message: msg });
       return;
     }
 
     setLoading(true);
     try {
-      // Adapte l'endpoint selon ton API
       await api.post("/auth/forgot-password", { email });
       setSuccess(true);
-      Alert.alert(
-        "Succès",
-        "Un email de réinitialisation a été envoyé à votre adresse."
-      );
+      showToast({
+        type: "success",
+        title: "Succès",
+        message: "Un email de réinitialisation a été envoyé à votre adresse."
+      });
     } catch (e: any) {
       const errorMessage =
         e.response?.data?.message ||
         e.message ||
         "Erreur lors de la réinitialisation.";
       setError(errorMessage);
-      Alert.alert("Erreur", errorMessage);
+      showToast({ type: "error", title: "Erreur", message: errorMessage });
     } finally {
       setLoading(false);
     }
@@ -71,7 +74,6 @@ export default function ForgotPassword() {
       >
         <View style={styles.container}>
           <View style={styles.card}>
-            {/* BACK BUTTON */}
             <Link href="/login" asChild>
               <TouchableOpacity style={styles.backButton} disabled={loading}>
                 <Ionicons

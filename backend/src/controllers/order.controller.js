@@ -42,6 +42,11 @@ exports.createOrder = asyncHandler(async (req, res) => {
     const cooker = await User.findById(cookerId);
     if (!cooker) throw new Error('Cuisinier introuvable');
 
+    // Un cuisinier ne peut pas commander ses propres repas
+    if (req.user.role === 'cuisinier' && cookerId === req.user._id.toString()) {
+        throw new Error('Un cuisinier ne peut pas commander ses propres repas');
+    }
+
     const order = await Order.create({
         client: req.user._id,
         cooker: cookerId,
@@ -169,7 +174,7 @@ exports.getDeliveryOrders = asyncHandler(async (req, res) => {
 // === METTRE À JOUR LE STATUT D'UNE COMMANDE ===
 exports.updateOrderStatus = asyncHandler(async (req, res) => {
     const { status } = req.body;
-    const order = req.order; 
+    const order = req.order;
 
     if (!status) {
         throw new Error('Le nouveau statut est requis'); // 400 Bad Request par défaut
@@ -177,6 +182,15 @@ exports.updateOrderStatus = asyncHandler(async (req, res) => {
 
     // Vérifier les permissions selon le rôle
     if (req.user.role === 'cuisinier') {
+        const cookerId = order?.cooker?._id
+            ? order.cooker._id.toString()
+            : order.cooker?.toString?.();
+
+        // Vérifier que c'est bien le cuisinier de cette commande
+        if (!cookerId || cookerId !== req.user._id.toString()) {
+            throw new Error('Vous ne pouvez modifier que vos propres commandes', 403);
+        }
+
         if (!['acceptée', 'refusée', 'préparée'].includes(status)) {
             throw new Error('Action non autorisée pour un cuisinier', 403);
         }
@@ -185,13 +199,30 @@ exports.updateOrderStatus = asyncHandler(async (req, res) => {
             throw new Error('Action non autorisée pour un livreur', 403);
         }
     } else if (req.user.role === 'client') {
-        // Le client n'a que le droit d'annuler 
+        // Le client n'a que le droit d'annuler
         throw new Error('Action non autorisée pour un client', 403);
     }
+
+    const oldStatus = order.status;
 
     // Utiliser la méthode de transition du modèle
     // Cette méthode doit lancer une erreur si la transition est impossible
     await order.updateStatus(status);
+
+    // Envoyer une notification au client si c'est un changement de statut de cuisinier
+    if (req.user.role === 'cuisinier' && ['acceptée', 'refusée'].includes(status)) {
+        const clientEmail = order.client.email;
+        const statusFr = status === 'acceptée' ? 'acceptée' : 'refusée';
+        const message = status === 'acceptée'
+            ? `Excellente nouvelle ! Votre commande ${order._id} a été acceptée par le cuisinier et sa préparation a commencé.`
+            : `Nous sommes désolés. Votre commande ${order._id} a été refusée par le cuisinier. Veuillez contacter le support si vous avez des questions.`;
+
+        NotificationService.sendEmail(clientEmail, `Commande ${statusFr}`, message).catch(console.error);
+        NotificationService.sendPush(order.client._id, {
+            title: `Commande ${statusFr}`,
+            body: message
+        }).catch(console.error);
+    }
 
     ResponseHandler.success(res, { order }, 'Statut de la commande mis à jour');
 });

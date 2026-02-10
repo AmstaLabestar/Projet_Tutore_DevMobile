@@ -1,7 +1,6 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-  Alert,
   FlatList,
   Platform,
   SafeAreaView,
@@ -11,20 +10,13 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { useToast } from "../../components/ToastProvider";
 import { useCartOrder } from "../../src/context/CartOrderContext";
 
 /**
  * OrdersScreen - Version corrigée
- * 
- * CORRECTIONS APPORTÉES :
- * 1. ✅ Gestion robuste des données manquantes (date, items, total)
- * 2. ✅ Calcul automatique du total si manquant
- * 3. ✅ Formatage intelligent de la date
- * 4. ✅ Comptage correct des items
- * 5. ✅ Affichage du résumé même avec données partielles
  */
 
-/* ===================== COULEURS ===================== */
 const COLORS = {
   primary: "#FF7043",
   secondary: "#1E88E5",
@@ -44,7 +36,6 @@ const COLORS = {
   infoText: "#1976D2",
 };
 
-/* ===================== TYPES ===================== */
 type OrderStatus =
   | "reçu"
   | "acceptée"
@@ -67,13 +58,9 @@ type Order = {
 
 type OrderType = "active" | "history";
 
-/* ===================== UTILITAIRES ===================== */
-
-// Format la date de manière intelligente
 const formatDate = (order: Order): string => {
   let dateToFormat: Date | null = null;
 
-  // Essaie plusieurs sources de date
   if (order.date) {
     dateToFormat = new Date(order.date);
   } else if (order.createdAt) {
@@ -82,23 +69,19 @@ const formatDate = (order: Order): string => {
     dateToFormat = new Date(order.updatedAt);
   }
 
-  // Vérifie si la date est valide
   if (dateToFormat && !isNaN(dateToFormat.getTime())) {
     const now = new Date();
     const diffTime = Math.abs(now.getTime() - dateToFormat.getTime());
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
-    // Si aujourd'hui
     if (diffDays === 0) {
       return `Aujourd'hui ${dateToFormat.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
     }
-    // Si hier
     if (diffDays === 1) {
       return `Hier ${dateToFormat.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
     }
-    // Sinon format complet
-    return dateToFormat.toLocaleDateString('fr-FR', { 
-      day: '2-digit', 
+    return dateToFormat.toLocaleDateString('fr-FR', {
+      day: '2-digit',
       month: 'short',
       hour: '2-digit',
       minute: '2-digit'
@@ -108,14 +91,11 @@ const formatDate = (order: Order): string => {
   return "Date non disponible";
 };
 
-// Calcule le total si manquant
 const calculateTotal = (order: Order): number => {
-  // Si le total existe déjà, le retourner
   if (order.total !== undefined && order.total !== null && order.total > 0) {
     return order.total;
   }
 
-  // Sinon, calculer depuis les items
   if (order.items && order.items.length > 0) {
     return order.items.reduce((sum, item) => {
       const price = item.price || 0;
@@ -127,14 +107,11 @@ const calculateTotal = (order: Order): number => {
   return 0;
 };
 
-// Compte les items
 const getItemsCount = (order: Order): number => {
-  // Priorité au champ itemsCount s'il existe
   if (order.itemsCount !== undefined && order.itemsCount !== null && order.itemsCount > 0) {
     return order.itemsCount;
   }
 
-  // Sinon compter les items
   if (order.items && order.items.length > 0) {
     return order.items.reduce((sum, item) => sum + (item.quantity || 0), 0);
   }
@@ -142,7 +119,6 @@ const getItemsCount = (order: Order): number => {
   return 0;
 };
 
-// Obtient le résumé des items
 const getItemsSummary = (order: Order): string => {
   if (!order.items || order.items.length === 0) {
     return "Aucun article";
@@ -191,7 +167,6 @@ const formatOrderId = (rawId: string) => {
   return `CMD-${tail}`;
 };
 
-/* ===================== ORDER CARD ===================== */
 const OrderCard: React.FC<{ order: Order; onPress?: (o: Order) => void; width: number }> = ({
   order,
   onPress,
@@ -199,8 +174,7 @@ const OrderCard: React.FC<{ order: Order; onPress?: (o: Order) => void; width: n
 }) => {
   const status = getStatus(order.status);
   const compact = width < 360;
-  
-  // Utilise les fonctions utilitaires
+
   const formattedDate = formatDate(order);
   const itemsCount = getItemsCount(order);
   const total = calculateTotal(order);
@@ -209,26 +183,11 @@ const OrderCard: React.FC<{ order: Order; onPress?: (o: Order) => void; width: n
   return (
     <TouchableOpacity
       activeOpacity={0.8}
-      onPress={() => {
-        if (onPress) {
-          onPress(order);
-        } else {
-          const items = order.items || [];
-          const itemsList = items.length > 0
-            ? items.map(i => `- ${i.name || "Article"} (x${i.quantity || 0})`).join("\n")
-            : "Aucun article";
-          
-          Alert.alert(
-            "Détail commande",
-            `Commande ${formatOrderId(order.id)}\n\nArticles:\n${itemsList}\n\nTotal: ${total.toLocaleString()} FCFA`
-          );
-        }
-      }}
+      onPress={() => onPress && onPress(order)}
       style={styles.card}
       accessibilityRole="button"
       accessibilityLabel={`Commande ${formatOrderId(order.id)}, ${itemsCount} articles, total ${Math.round(total)} FCFA`}
     >
-      {/* Header: id + status */}
       <View style={styles.cardHeader}>
         <View style={styles.leftHeader}>
           <View style={styles.iconBox}>
@@ -251,7 +210,6 @@ const OrderCard: React.FC<{ order: Order; onPress?: (o: Order) => void; width: n
         </View>
       </View>
 
-      {/* Body: items / total */}
       <View style={styles.cardBody}>
         <View style={styles.infoColumn}>
           <Text style={styles.label}>Articles</Text>
@@ -273,7 +231,6 @@ const OrderCard: React.FC<{ order: Order; onPress?: (o: Order) => void; width: n
         </View>
       </View>
 
-      {/* Chevron */}
       <View style={styles.chevron}>
         <Ionicons name="chevron-forward" size={18} color={COLORS.placeholderText} />
       </View>
@@ -281,15 +238,14 @@ const OrderCard: React.FC<{ order: Order; onPress?: (o: Order) => void; width: n
   );
 };
 
-/* ===================== SCREEN PRINCIPAL ===================== */
 export default function OrdersScreen(): React.ReactElement {
   const { orders } = useCartOrder();
+  const { showToast } = useToast();
   const [selectedType, setSelectedType] = React.useState<OrderType>("active");
   const { width } = useWindowDimensions();
 
-  // Sécurisation
   const safeOrders: Order[] = Array.isArray(orders) ? orders : [];
-  
+
   const filtered = safeOrders.filter((o) => {
     if (!o || !o.status) return false;
     const isActive = !["livrée", "refusée"].includes(o.status);
@@ -300,20 +256,20 @@ export default function OrdersScreen(): React.ReactElement {
     const itemsCount = getItemsCount(order);
     const total = calculateTotal(order);
     const items = order.items || [];
-    
+
     const itemsList = items.length > 0
       ? items.map(i => `- ${i.name || "Article"} (x${i.quantity || 0}) ${i.price ? `- ${i.price} FCFA` : ''}`).join("\n")
       : "Aucun article dans cette commande";
 
-    Alert.alert(
-      "Détails de la commande",
-      `${formatOrderId(order.id)}\n\nDate: ${formatDate(order)}\n\nArticles (${itemsCount}):\n${itemsList}\n\nTotal: ${Math.round(total).toLocaleString()} FCFA\n\nStatut: ${getStatus(order.status).label}`
-    );
+    showToast({
+      type: "info",
+      title: "Détails de la commande",
+      message: `${formatOrderId(order.id)}\n\nDate: ${formatDate(order)}\n\nArticles (${itemsCount}):\n${itemsList}\n\nTotal: ${Math.round(total).toLocaleString()} FCFA\n\nStatut: ${getStatus(order.status).label}`
+    });
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Mes Commandes</Text>
 
@@ -340,7 +296,6 @@ export default function OrdersScreen(): React.ReactElement {
         </View>
       </View>
 
-      {/* Liste */}
       <FlatList
         data={filtered}
         keyExtractor={(item, index) => item?.id || `order-${index}`}
@@ -367,7 +322,6 @@ export default function OrdersScreen(): React.ReactElement {
   );
 }
 
-/* ===================== STYLES ===================== */
 const styles = StyleSheet.create({
   container: {
     flex: 1,

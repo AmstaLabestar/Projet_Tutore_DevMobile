@@ -1,9 +1,8 @@
-import { Feather } from "@expo/vector-icons";
+﻿import { Feather } from "@expo/vector-icons";
 import { NavigationProp, useNavigation } from '@react-navigation/native';
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -18,6 +17,8 @@ import {
 import api from "../../src/api/api";
 import { useAuth } from "../../src/context/AuthContext";
 import { useCartOrder } from "../../src/context/CartOrderContext";
+import { useConfirm } from "../../components/ConfirmProvider";
+import { useToast } from "../../components/ToastProvider";
 
 // === COULEURS MODERNES ===
 const COLORS = {
@@ -72,10 +73,15 @@ const RateMealModal = ({
 }) => {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
+  const { showToast } = useToast();
 
   const handleSubmit = () => {
     if (rating === 0) {
-      Alert.alert("Note manquante", "Veuillez sélectionner au moins une étoile.");
+      showToast({
+        type: "warning",
+        title: "Note manquante",
+        message: "Veuillez sélectionner au moins une étoile."
+      });
       return;
     }
     onSubmit(rating, comment);
@@ -205,6 +211,8 @@ const MealCard = ({ item, onRatePress }: { item: Meal; onRatePress: (meal: Meal)
 // === ECRAN PRINCIPAL ===
 export default function HomeScreen() {
   const { user, logout } = useAuth();
+  const { confirm } = useConfirm();
+  const { showToast } = useToast();
   
   // CORRECTION ICI : On utilise cartItems au lieu de cart
   const { cartItems } = useCartOrder(); 
@@ -226,14 +234,15 @@ export default function HomeScreen() {
   const cartItemCount = cartItems.reduce((total, item) => total + item.quantity, 0);
 
   const handleLogout = () => {
-    Alert.alert(
-      "Déconnexion",
-      "Voulez-vous vraiment quitter ?",
-      [
-        { text: "Annuler", style: "cancel" },
-        { text: "Déconnexion", onPress: () => logout(), style: "destructive" },
-      ]
-    );
+    confirm({
+      title: "Déconnexion",
+      message: "Voulez-vous vraiment quitter ?",
+      confirmText: "Déconnexion",
+      cancelText: "Annuler",
+      danger: true
+    }).then((ok) => {
+      if (ok) logout();
+    });
   };
 
 const handleGoToCart = () => {
@@ -264,18 +273,19 @@ const handleGoToCart = () => {
     }
   };
 
-  useEffect(() => { fetchMeals(selectedCategory); }, [selectedCategory]);
+  useEffect(() => {
+    const shouldSearch = search.length > 2 || search.length === 0;
+    if (!shouldSearch) return;
+    setIsSearching(search.length > 0);
+    const timer = setTimeout(() => {
+      fetchMeals(selectedCategory, search);
+      setIsSearching(false);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [search, selectedCategory]);
 
   const handleSearch = (text: string) => {
     setSearch(text);
-    if (text.length > 2 || text.length === 0) {
-      setIsSearching(true);
-      const timer = setTimeout(() => {
-        fetchMeals("all", text);
-        setIsSearching(false);
-      }, 500);
-      return () => clearTimeout(timer);
-    }
   };
 
   const handleOpenRateModal = (meal: Meal) => {
@@ -288,12 +298,12 @@ const handleGoToCart = () => {
     setSubmittingRating(true);
     try {
       await api.post(`/meals/${selectedMeal._id}/reviews`, { rating, review: comment });
-      Alert.alert("Merci !", "Avis envoyé.");
+      showToast({ type: "success", title: "Merci !", message: "Avis envoyé." });
       setModalVisible(false);
       fetchMeals(selectedCategory, search); 
     } catch {
       // CORRECTION : Suppression de la variable 'e' inutilisée
-      Alert.alert("Oups", "Erreur lors de l'envoi.");
+      showToast({ type: "error", title: "Oups", message: "Erreur lors de l'envoi." });
     } finally {
       setSubmittingRating(false);
     }
@@ -322,7 +332,7 @@ const handleGoToCart = () => {
       <View style={styles.headerContainer}>
         <View style={styles.headerTexts}>
           <Text style={styles.greeting}>Bonjour, {user?.prenom || "Gourmand"}</Text>
-          <Text style={styles.headerTitle}>On mange quoi ? 😋</Text>
+          <Text style={styles.headerTitle}>Servez vous ! </Text>
         </View>
         
         <View style={styles.headerActions}>
@@ -535,3 +545,4 @@ const mealCardStyles = StyleSheet.create({
   addToCartButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: COLORS.accentGreen, paddingVertical: 12, borderRadius: 12 },
   addToCartButtonText: { color: "#FFF", fontWeight: "700", fontSize: 15, marginLeft: 8 },
 });
+

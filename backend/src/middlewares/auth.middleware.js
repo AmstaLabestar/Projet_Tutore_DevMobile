@@ -141,6 +141,14 @@ exports.checkOrderAccess = async (req, res, next) => {
 
     const userId = req.user._id.toString();
 
+    const getId = (value) => {
+      if (!value) return null;
+      if (typeof value === 'string') return value;
+      if (value._id) return value._id.toString();
+      if (typeof value.toString === 'function') return value.toString();
+      return null;
+    };
+
     // Admin peut tout voir
     if (req.user.role === 'admin') {
       req.order = order;
@@ -148,9 +156,13 @@ exports.checkOrderAccess = async (req, res, next) => {
     }
 
     // Vérifier si l'utilisateur est lié à cette commande
-    const isClient = order.client.toString() === userId;
-    const isCooker = order.cooker.toString() === userId;
-    const isDeliveryPerson = order.deliveryPerson && order.deliveryPerson.toString() === userId;
+    const clientId = getId(order.client);
+    const cookerId = getId(order.cooker);
+    const deliveryPersonId = getId(order.deliveryPerson);
+
+    const isClient = clientId === userId;
+    const isCooker = cookerId === userId;
+    const isDeliveryPerson = deliveryPersonId === userId;
 
     if (!isClient && !isCooker && !isDeliveryPerson) {
       return res.status(403).json({

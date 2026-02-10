@@ -74,6 +74,29 @@ exports.getMealById = asyncHandler(async (req, res) => {
   res.status(200).json({ status: 'success', data: { meal } });
 });
 
+// === RÉCUPÉRER MES REPAS (Cuisinier) ===
+exports.getMyMeals = asyncHandler(async (req, res) => {
+  const { page = 1, limit = 12, includeDeleted = false } = req.query;
+  const pageNumber = parseInt(page) || 1;
+  const limitNumber = parseInt(limit) || 12;
+  const skip = (pageNumber - 1) * limitNumber;
+
+  const filter = { cooker: req.user._id };
+  const query = includeDeleted === 'true' ? Meal.findDeleted(filter) : Meal.find(filter);
+
+  const meals = await query.limit(limitNumber).skip(skip).sort('-createdAt');
+  const total = await Meal.countDocuments(filter);
+
+  res.status(200).json({
+    status: 'success',
+    results: meals.length,
+    total,
+    page: pageNumber,
+    totalPages: Math.ceil(total / limitNumber),
+    data: { meals }
+  });
+});
+
 // === RÉCUPÉRER LES REPAS D'UN CUISINIER ===
 exports.getMealsByCooker = asyncHandler(async (req, res) => {
   const { page = 1, limit = 12, includeDeleted = false } = req.query;

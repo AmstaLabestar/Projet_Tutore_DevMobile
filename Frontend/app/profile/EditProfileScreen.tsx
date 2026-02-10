@@ -3,7 +3,6 @@ import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -12,13 +11,14 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useToast } from "../../components/ToastProvider";
 import api from "../../src/api/api";
 import { useAuth } from "../../src/context/AuthContext";
 
 // Couleurs (Les mêmes que ProfileScreen.tsx pour la cohérence)
 const COLORS = {
-  primary: "#FF7043", // Orange Chaud
-  secondary: "#1E88E5", // Bleu
+  primary: "#FF7043",
+  secondary: "#1E88E5",
   background: "#F7F8F9",
   card: "#FFFFFF",
   text: "#212121",
@@ -28,7 +28,6 @@ const COLORS = {
   danger: "#EF5350",
 };
 
-// Interface pour les données du formulaire
 interface ProfileUpdateData {
   nom: string;
   prenom: string;
@@ -39,9 +38,9 @@ interface ProfileUpdateData {
 
 export default function EditProfileScreen() {
   const { user, updateUserContext } = useAuth();
+  const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
 
-  // Initialisation des états du formulaire avec les données actuelles de l'utilisateur
   const [formData, setFormData] = useState<ProfileUpdateData>({
     nom: user?.nom || "",
     prenom: user?.prenom || "",
@@ -54,15 +53,13 @@ export default function EditProfileScreen() {
     setFormData({ ...formData, [key]: value });
   };
 
-  // 🚀 LOGIQUE DE SAUVEGARDE DU PROFIL
   const handleSaveProfile = async () => {
     if (!user?._id) {
-      Alert.alert("Erreur", "ID utilisateur manquant pour la mise à jour.");
+      showToast({ type: "error", title: "Erreur", message: "ID utilisateur manquant pour la mise à jour." });
       return;
     }
     setLoading(true);
 
-    // Préparer les données pour l'API (filtrer pour n'envoyer que ce qui a changé)
     const updates = {
       nom: formData.nom,
       prenom: formData.prenom,
@@ -72,26 +69,25 @@ export default function EditProfileScreen() {
     };
 
     try {
-      // 1. Appel au endpoint updateUser du backend
       const response = await api.put(`/users/${user._id}`, updates);
-
-      // 2. Mise à jour du contexte local (important pour rafraîchir ProfileScreen)
-      // L'objet user de la réponse contient les nouvelles données.
       const updatedUser = response.data.data.user;
       updateUserContext(updatedUser);
 
-      Alert.alert("Succès", "Votre profil a été mis à jour avec succès !");
-      router.back(); // Retour à l'écran de profil
+      showToast({
+        type: "success",
+        title: "Succès",
+        message: "Votre profil a été mis à jour avec succès !"
+      });
+      router.back();
     } catch (error: any) {
       const errorMessage =
         error.response?.data?.message || "Erreur lors de la mise à jour du profil.";
-      Alert.alert("Erreur de mise à jour", errorMessage);
+      showToast({ type: "error", title: "Erreur de mise à jour", message: errorMessage });
     } finally {
       setLoading(false);
     }
   };
 
-  // Composant d'entrée stylisé pour cet écran
   const LabeledInput = ({ label, value, onChangeText, placeholder, keyboardType = 'default', isRequired = false }: any) => (
     <View style={styles.inputGroup}>
       <Text style={styles.inputLabel}>
@@ -120,7 +116,6 @@ export default function EditProfileScreen() {
       </View>
 
       <View style={styles.formContainer}>
-        {/* Nom et Prénom */}
         <LabeledInput
           label="Prénom"
           value={formData.prenom}
@@ -136,7 +131,6 @@ export default function EditProfileScreen() {
           isRequired={true}
         />
 
-        {/* Coordonnées */}
         <LabeledInput
           label="Email"
           value={formData.email}
@@ -154,7 +148,6 @@ export default function EditProfileScreen() {
           isRequired={true}
         />
 
-        {/* Adresse */}
         <LabeledInput
           label="Adresse (Rue, Ville, Code Postal)"
           value={formData.adresse}
@@ -162,7 +155,6 @@ export default function EditProfileScreen() {
           placeholder="Ex: 10 Rue de la Liberté, Ouagadougou"
         />
 
-        {/* Bouton de Sauvegarde */}
         <TouchableOpacity
           style={styles.saveButton}
           onPress={handleSaveProfile}
@@ -177,12 +169,10 @@ export default function EditProfileScreen() {
           )}
         </TouchableOpacity>
       </View>
-      
-      {/* Lien vers le changement de mot de passe */}
-      <TouchableOpacity 
+
+      <TouchableOpacity
         style={styles.passwordLink}
         onPress={() => router.push('/profile/ChangePasswordScreen')}
-
         disabled={loading}
       >
         <Ionicons name="lock-closed-outline" size={18} color={COLORS.secondary} style={{ marginRight: 8 }} />
@@ -261,7 +251,7 @@ const styles = StyleSheet.create({
     padding: 15,
     marginHorizontal: 20,
     borderRadius: 10,
-    backgroundColor: '#E3F2FD', // Fond bleu très clair pour se démarquer
+    backgroundColor: '#E3F2FD',
     borderWidth: 1,
     borderColor: COLORS.secondary,
     marginBottom: 20,
