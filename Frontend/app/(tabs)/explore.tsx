@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useCartOrder } from "../../src/context/CartOrderContext";
+import { toImageUri } from "../../src/utils/imageUrl";
 import { useConfirm } from "../../components/ConfirmProvider";
 import { useToast } from "../../components/ToastProvider";
 
@@ -91,11 +92,19 @@ try {
     }
   };
 
-  const renderCartItem = ({ item }: { item: any }) => (
+  const renderCartItem = ({ item }: { item: any }) => {
+    const imageUri = toImageUri(item.imageUrl);
+    return (
     <View style={styles.cartItem}>
       <View style={styles.itemImageContainer}>
-        {item.imageUrl ? (
-          <Image source={{ uri: item.imageUrl }} style={styles.itemImage} />
+        {imageUri ? (
+          <Image
+            source={{ uri: imageUri }}
+            style={styles.itemImage}
+            onError={(event) => {
+              console.log("Cart image load failed:", item.imageUrl, event.nativeEvent);
+            }}
+          />
         ) : (
           <View style={[styles.itemImage, styles.placeholderImage]}>
             <Feather name="image" size={30} color={COLORS.placeholderText} />
@@ -125,7 +134,8 @@ try {
         </TouchableOpacity>
       </View>
     </View>
-  );
+    );
+  };
 
   return (
     <View style={styles.container}>

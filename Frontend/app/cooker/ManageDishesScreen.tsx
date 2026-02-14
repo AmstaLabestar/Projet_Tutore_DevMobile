@@ -15,6 +15,7 @@ import {
 import { useConfirm } from "../../components/ConfirmProvider";
 import { useToast } from "../../components/ToastProvider";
 import api from "../../src/api/api";
+import { toImageUri } from "../../src/utils/imageUrl";
 
 // === COULEURS MODERNES ===
 const COLORS = {
@@ -166,11 +167,19 @@ export default function ManageDishesScreen() {
                     <Text style={staticStyles.emptySubtitle}>Ajoutez votre premier plat pour démarrer.</Text>
                 </View>
             ) : (
-                meals.map((meal) => (
+                meals.map((meal) => {
+                    const imageUri = toImageUri(meal.imageUrl);
+                    return (
                     <View key={meal._id} style={staticStyles.card}>
                         <View style={staticStyles.cardHeader}>
-                            {meal.imageUrl ? (
-                                <Image source={{ uri: meal.imageUrl }} style={staticStyles.cardImage} />
+                            {imageUri ? (
+                                <Image
+                                    source={{ uri: imageUri }}
+                                    style={staticStyles.cardImage}
+                                    onError={(event) => {
+                                        console.log("Manage dish image failed:", meal.imageUrl, event.nativeEvent);
+                                    }}
+                                />
                             ) : (
                                 <View style={staticStyles.imagePlaceholder}>
                                     <Ionicons name="image-outline" size={24} color={COLORS.placeholderText} />
@@ -209,7 +218,8 @@ export default function ManageDishesScreen() {
                             </TouchableOpacity>
                         </View>
                     </View>
-                ))
+                    );
+                })
             )}
         </ScrollView>
     );

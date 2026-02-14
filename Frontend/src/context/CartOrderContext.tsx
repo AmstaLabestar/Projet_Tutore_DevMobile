@@ -1,6 +1,7 @@
 ﻿import { useRouter } from 'expo-router';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import api from '../api/api';
+import { toImageUri } from '../utils/imageUrl';
 import { useToast } from '../../components/ToastProvider';
 import { useAuth } from './AuthContext';
 
@@ -128,7 +129,7 @@ export const CartOrderProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           cookerId: meal.cooker._id,
           cooker: `${meal.cooker.prenom} ${meal.cooker.nom}`,
           description: meal.description,
-          imageUrl: meal.imageUrl,
+          imageUrl: toImageUri(meal.imageUrl),
         },
       ];
     });
@@ -177,7 +178,7 @@ export const CartOrderProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               ? `${cooker.prenom} ${cooker.nom}` 
               : 'Cuisinier',
             description: meal.description,
-            imageUrl: meal.imageUrl,
+            imageUrl: toImageUri(meal.imageUrl),
           };
         });
 

@@ -1,29 +1,29 @@
 // src/config/dependencies.js
 
-// === Models ===
+// Models 
 const User = require('../models/user.model');
 const Meal = require('../models/meal.model');
 const Order = require('../models/order.model');
 
-// === Services ===
+// Services 
 const UserService = require('../services/user.service');
 const MealService = require('../services/meal.service');
 const OrderService = require('../services/order.service');
 const AuthService = require('../services/auth.service');
 
-// === Controllers ===
+// Controllers 
 const AuthController = require('../controllers/auth.controller');
 
-// === Instanciation des services ===
+// Instanciation des services 
 const userService = new UserService(User);
 const mealService = new MealService(Meal);
 const orderService = new OrderService(Order, Meal);
-const authService = new AuthService(); // si AuthService a besoin d'arguments, adapte ici
+const authService = new AuthService(); // si AuthService a besoin d'arguments,on adapte ici
 
-// === Instanciation des controllers ===
+// Instanciation des controllers 
 const authController = new AuthController(userService, authService);
 
-// === Export pour utilisation dans routes ou ailleurs ===
+//  Export pour utilisation dans routes ou ailleurs 
 module.exports = {
   userService,
   mealService,

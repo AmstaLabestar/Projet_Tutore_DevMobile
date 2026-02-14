@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { useToast } from "../../components/ToastProvider";
 import api from "../../src/api/api";
+import { toImageUri } from "../../src/utils/imageUrl";
 
 // === COULEURS MODERNES & UX ===
 const COLORS = {
@@ -65,7 +66,7 @@ export default function AddMealScreen() {
         setPreparationTime(meal.preparationTime != null ? String(meal.preparationTime) : "");
         setCategory(meal.category || "plat_principal");
         if (meal.imageUrl) {
-          setImage(meal.imageUrl);
+          setImage(toImageUri(meal.imageUrl) || null);
           setImageIsRemote(true);
         } else {
           setImage(null);

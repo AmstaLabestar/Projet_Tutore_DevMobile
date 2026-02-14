@@ -17,6 +17,7 @@ import {
 import api from "../../src/api/api";
 import { useAuth } from "../../src/context/AuthContext";
 import { useCartOrder } from "../../src/context/CartOrderContext";
+import { toImageUri } from "../../src/utils/imageUrl";
 import { useConfirm } from "../../components/ConfirmProvider";
 import { useToast } from "../../components/ToastProvider";
 
@@ -140,6 +141,7 @@ const RateMealModal = ({
 const MealCard = ({ item, onRatePress }: { item: Meal; onRatePress: (meal: Meal) => void }) => {
   const { addToCart } = useCartOrder();
   const [isAdded, setIsAdded] = useState(false);
+  const imageUri = toImageUri(item.imageUrl);
 
   const handleAddToCart = () => {
     addToCart(item);
@@ -151,8 +153,15 @@ const MealCard = ({ item, onRatePress }: { item: Meal; onRatePress: (meal: Meal)
   return (
     <TouchableOpacity style={mealCardStyles.card} activeOpacity={0.9}>
       <View style={mealCardStyles.imageContainer}>
-        {item.imageUrl ? (
-          <Image source={{ uri: item.imageUrl }} style={mealCardStyles.image} resizeMode="cover" />
+        {imageUri ? (
+          <Image
+            source={{ uri: imageUri }}
+            style={mealCardStyles.image}
+            resizeMode="cover"
+            onError={(event) => {
+              console.log("Image load failed:", imageUri, event.nativeEvent);
+            }}
+          />
         ) : (
           <View style={[mealCardStyles.image, mealCardStyles.placeholderImage]}>
             <Feather name="image" size={50} color={COLORS.placeholderText} />

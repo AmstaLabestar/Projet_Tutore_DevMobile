@@ -3,8 +3,18 @@ const Meal = require('../models/meal.model');
 const ResponseHandler = require('../utils/responseHandler');
 const asyncHandler = require('../utils/asyncHandler');
 const { SUCCESS_MESSAGES } = require('../utils/constants');
+const { toAbsoluteUrl } = require('../utils/url.utils');
 
 const mealService = new MealService(Meal);
+
+const normalizeMealImageUrl = (meal, req) => {
+  if (!meal) return meal;
+  const normalizedMeal = typeof meal.toObject === 'function' ? meal.toObject() : meal;
+  normalizedMeal.imageUrl = toAbsoluteUrl(req, normalizedMeal.imageUrl);
+  return normalizedMeal;
+};
+
+const normalizeMealsImageUrls = (meals, req) => meals.map((meal) => normalizeMealImageUrl(meal, req));
 
 // === CRÉER UN REPAS (Cuisinier uniquement) ===
 exports.createMeal = asyncHandler(async (req, res) => {
@@ -21,7 +31,12 @@ exports.createMeal = asyncHandler(async (req, res) => {
     isAvailable
   });
 
-  return ResponseHandler.success(res, { meal }, SUCCESS_MESSAGES.CREATED('Repas'), 201);
+  return ResponseHandler.success(
+    res,
+    { meal: normalizeMealImageUrl(meal, req) },
+    SUCCESS_MESSAGES.CREATED('Repas'),
+    201
+  );
 });
 
 // === RÉCUPÉRER TOUS LES REPAS ===
@@ -51,6 +66,7 @@ exports.getAllMeals = asyncHandler(async (req, res) => {
     .sort(sort);
 
   const total = await Meal.countDocuments(filter);
+  const normalizedMeals = normalizeMealsImageUrls(meals, req);
 
   res.status(200).json({
     status: 'success',
@@ -58,7 +74,7 @@ exports.getAllMeals = asyncHandler(async (req, res) => {
     total,
     page: pageNumber,
     totalPages: Math.ceil(total / limitNumber),
-    data: { meals }
+    data: { meals: normalizedMeals }
   });
 });
 
@@ -71,7 +87,7 @@ exports.getMealById = asyncHandler(async (req, res) => {
     return res.status(404).json({ status: 'error', message: 'Repas non trouvé' });
   }
 
-  res.status(200).json({ status: 'success', data: { meal } });
+  res.status(200).json({ status: 'success', data: { meal: normalizeMealImageUrl(meal, req) } });
 });
 
 // === RÉCUPÉRER MES REPAS (Cuisinier) ===
@@ -86,6 +102,7 @@ exports.getMyMeals = asyncHandler(async (req, res) => {
 
   const meals = await query.limit(limitNumber).skip(skip).sort('-createdAt');
   const total = await Meal.countDocuments(filter);
+  const normalizedMeals = normalizeMealsImageUrls(meals, req);
 
   res.status(200).json({
     status: 'success',
@@ -93,7 +110,7 @@ exports.getMyMeals = asyncHandler(async (req, res) => {
     total,
     page: pageNumber,
     totalPages: Math.ceil(total / limitNumber),
-    data: { meals }
+    data: { meals: normalizedMeals }
   });
 });
 
@@ -111,6 +128,7 @@ exports.getMealsByCooker = asyncHandler(async (req, res) => {
 
   const meals = await query.limit(limitNumber).skip(skip).sort('-createdAt');
   const total = await Meal.countDocuments(filter);
+  const normalizedMeals = normalizeMealsImageUrls(meals, req);
 
   res.status(200).json({
     status: 'success',
@@ -118,7 +136,7 @@ exports.getMealsByCooker = asyncHandler(async (req, res) => {
     total,
     page: pageNumber,
     totalPages: Math.ceil(total / limitNumber),
-    data: { meals }
+    data: { meals: normalizedMeals }
   });
 });
 
@@ -133,7 +151,11 @@ exports.updateMeal = asyncHandler(async (req, res) => {
 
   if (!meal) return res.status(404).json({ status: 'error', message: 'Repas non trouvé' });
 
-  res.status(200).json({ status: 'success', message: 'Repas mis à jour avec succès', data: { meal } });
+  res.status(200).json({
+    status: 'success',
+    message: 'Repas mis à jour avec succès',
+    data: { meal: normalizeMealImageUrl(meal, req) }
+  });
 });
 
 // === SUPPRIMER UN REPAS (Soft Delete) ===
@@ -151,7 +173,11 @@ exports.restoreMeal = asyncHandler(async (req, res) => {
   if (!meal) return res.status(404).json({ status: 'error', message: 'Repas supprimé non trouvé' });
 
   await meal.restore();
-  res.status(200).json({ status: 'success', message: 'Repas restauré avec succès', data: { meal } });
+  res.status(200).json({
+    status: 'success',
+    message: 'Repas restauré avec succès',
+    data: { meal: normalizeMealImageUrl(meal, req) }
+  });
 });
 
 // === CHANGER LA DISPONIBILITÉ D'UN REPAS ===
@@ -165,7 +191,7 @@ exports.toggleAvailability = asyncHandler(async (req, res) => {
   res.status(200).json({
     status: 'success',
     message: `Repas ${meal.isAvailable ? 'disponible' : 'indisponible'}`,
-    data: { meal }
+    data: { meal: normalizeMealImageUrl(meal, req) }
   });
 });
 
@@ -186,6 +212,7 @@ exports.searchMeals = asyncHandler(async (req, res) => {
     .skip(skip);
 
   const total = await Meal.countDocuments({ $text: { $search: search }, isAvailable: true });
+  const normalizedMeals = normalizeMealsImageUrls(meals, req);
 
   res.status(200).json({
     status: 'success',
@@ -193,6 +220,6 @@ exports.searchMeals = asyncHandler(async (req, res) => {
     total,
     page: pageNumber,
     totalPages: Math.ceil(total / limitNumber),
-    data: { meals }
+    data: { meals: normalizedMeals }
   });
 });

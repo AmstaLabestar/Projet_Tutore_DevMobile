@@ -4,7 +4,7 @@ import axios from 'axios';
 // Base URL configurable via Expo env var (EXPO_PUBLIC_* are bundled in the app)
 // Example: EXPO_PUBLIC_API_BASE_URL=http://192.168.1.100:5000/api/v1
 export const BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || 'http://192.168.1.75:5000/api/v1';
+  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://projet-tutore-devmobile-1.onrender.com/api/v1';
 
 const api = axios.create({
   baseURL: BASE_URL,

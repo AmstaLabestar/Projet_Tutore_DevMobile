@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import api from "../src/api/api"; // Assurez-vous que le chemin est correct
+import { toImageUri } from "../src/utils/imageUrl";
 
 // === COULEURS MODERNES ===
 const COLORS = {
@@ -40,18 +41,23 @@ const handleAddToCart = (mealId: string) => {
 };
 
 // Composant de Carte Repas optimisé pour la grille (2 colonnes)
-const MealCard = ({ item }: { item: Meal }) => (
+const MealCard = ({ item }: { item: Meal }) => {
+    const imageUri = toImageUri(item.imageUrl);
+    return (
     <TouchableOpacity 
         style={styles.card}
         // Action au clic sur la carte (pour aller au détail du repas)
         onPress={() => console.log("Naviguer vers les détails du repas:", item._id)} 
     >
         {/* Image / Placeholder */}
-        {item.imageUrl ? (
+        {imageUri ? (
             <Image
-                source={{ uri: item.imageUrl }}
+                source={{ uri: imageUri }}
                 style={styles.cardImage}
                 resizeMode="cover"
+                onError={(event) => {
+                  console.log("Meals image load failed:", item.imageUrl, event.nativeEvent);
+                }}
             />
         ) : (
             <View style={[styles.cardImage, styles.placeholderImage]}>
@@ -89,7 +95,8 @@ const MealCard = ({ item }: { item: Meal }) => (
             </TouchableOpacity>
         </View>
     </TouchableOpacity>
-);
+    );
+};
 
 
 export default function MealsScreen() {
@@ -104,8 +111,7 @@ export default function MealsScreen() {
       setError("");
       try {
         const res = await api.get("/meals");
-        // Assurez-vous que res.data.data ou res.data est un tableau
-        setMeals(res.data.data || res.data);
+        setMeals(res.data?.data?.meals || res.data?.meals || []);
       } catch (e: any) {
         console.error("Erreur fetch meals:", e.response?.data || e.message);
         setError("Impossible de charger les repas.");
